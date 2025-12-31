@@ -13,12 +13,13 @@ class Training(torch.nn.Module):
         self._discriminator = Discriminator(input_dim=input_dim, output_dim=output_dim)
         self._generator = Generator(dim=input_dim)
 
-    def run(self, epochs: int, training_loader: torch.utils.data.DataLoader) -> None:
+    def run(self, epochs: int, training_loader: torch.utils.data.DataLoader, validation_loader: torch.utils.data.DataLoader) -> None:
         """Training function for GAN model.
 
         Args:
             epochs: Number of training epochs.
             training_loader: DataLoader for training data.
+            validation_loader: DataLoader for validation data.
         """
         criterion = torch.nn.BCELoss()
         device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -29,18 +30,19 @@ class Training(torch.nn.Module):
         optimizer_D = torch.optim.SGD(self._discriminator.parameters())
         optimizer_G = torch.optim.SGD(self._generator.parameters())
 
-        d_real_loss = []
-        d_fake_loss = []
-        g_loss = []
-        d_real_acc = []
-        d_fake_acc = []
+        d_train_acc = []
+        d_train_loss = []
+        g_train_loss = []
+
+        d_val_acc = []
+        d_val_loss = []
+        g_val_loss = []
 
         for epoch in range(epochs):
-            discriminator_real_loss = 0.0
-            discriminator_fake_loss = 0.0
-            discriminator_real_correct = 0
-            discriminator_fake_correct = 0
-            generator_loss = 0.0
+            # training
+            discriminator_train_correct = 0
+            discriminator_train_loss = 0.0
+            generator_train_loss = 0.0
 
             self._discriminator.train()
             self._generator.train()
@@ -55,16 +57,15 @@ class Training(torch.nn.Module):
                     fake_data = self._generator(fake_tensor)
                     fake_label = torch.zeros(real_data.size(0), 1).to(device)
 
+                combined_data = torch.cat((real_data, fake_data), 0)
+                combined_labels = torch.cat((real_label, fake_label), 0)
+
                 # discriminator training
                 self._discriminator.zero_grad()
 
-                d_outputs_real = self._discriminator(real_data)
-                loss_d_real = criterion(d_outputs_real, real_label)
-                loss_d_real.backward()
-                
-                d_outputs_fake = self._discriminator(fake_data)
-                loss_d_fake = criterion(d_outputs_fake, fake_label)
-                loss_d_fake.backward()
+                d_outputs = self._discriminator(combined_data)
+                train_loss_d = criterion(d_outputs, combined_labels)
+                train_loss_d.backward()
                 
                 optimizer_D.step()
                 
@@ -76,103 +77,112 @@ class Training(torch.nn.Module):
 
                 generated_data = self._generator(noise_tensor)
                 d_outputs_generated = self._discriminator(generated_data)
-                loss_g = criterion(d_outputs_generated, real_label)
-                loss_g.backward()
+                train_loss_g = criterion(d_outputs_generated, real_label)
+                train_loss_g.backward()
                 
                 optimizer_G.step()
 
                 # logging
-                discriminator_real_loss += loss_d_real.item()
-                discriminator_fake_loss += loss_d_fake.item()
-                generator_loss += loss_g.item()
+                discriminator_train_correct += ((d_outputs >= 0.5).float() == combined_labels).sum().item()
+                discriminator_train_loss += train_loss_d.item()
+                generator_train_loss += train_loss_g.item()
 
-                discriminator_real_correct += (d_outputs_real > 0.5).float().eq(real_label).sum().item()
-                discriminator_fake_correct += (d_outputs_fake > 0.5).float().eq(fake_label).sum().item()
+            discriminator_acc = 100. * discriminator_train_correct / (2 * len(training_loader.dataset))
+            discriminator_train_loss /= len(training_loader.dataset)
+            generator_train_loss /= len(training_loader.dataset)
 
-            discriminator_real_acc = 100. * discriminator_real_correct / len(training_loader.dataset)
-            discriminator_fake_acc = 100. * discriminator_fake_correct / len(training_loader.dataset)
-            discriminator_real_loss /= len(training_loader.dataset)
-            discriminator_fake_loss /= len(training_loader.dataset)
-            generator_loss /= len(training_loader.dataset)
+            # validation
+            best_descriminator_loss = 0.0
+            best_generator_loss = 0.0
+            discriminator_val_correct = 0
+            discriminator_val_loss = 0.0
+            generator_val_loss = 0.0
+
+            self._discriminator.eval()
+            self._generator.eval()
+
+            with torch.no_grad():
+                for real_data, real_label in validation_loader:
+                    real_data = real_data.to(device)
+                    real_label = real_label.to(device).float().view(-1, 1)
+
+                    # generate fake data for discriminator validation
+                    fake_tensor = torch.randn(real_data.size(0), real_data.size(1)).to(device)
+                    fake_data = self._generator(fake_tensor)
+                    fake_label = torch.zeros(real_data.size(0), 1).to(device)
+
+                    combined_data = torch.cat((real_data, fake_data), 0)
+                    combined_labels = torch.cat((real_label, fake_label), 0)
+
+                    d_outputs = self._discriminator(combined_data)
+                    val_loss_d = criterion(d_outputs, combined_labels)
+                    
+                    # generate noise for generator validation
+                    noise_tensor = torch.randn(real_data.size(0), real_data.size(1)).to(device)
+                    
+                    # generator validation
+                    generated_data = self._generator(noise_tensor)
+                    d_outputs_generated = self._discriminator(generated_data)
+                    val_loss_g = criterion(d_outputs_generated, real_label)
+                    
+                    # logging
+                    discriminator_val_correct += ((d_outputs >= 0.5).float() == combined_labels).sum().item()
+                    discriminator_val_loss += val_loss_d.item()
+                    generator_val_loss += val_loss_g.item()
+
+                discriminator_val_acc = 100. * discriminator_val_correct / (2 * len(validation_loader.dataset))
+                discriminator_val_loss /= len(validation_loader.dataset)
+                generator_val_loss /= len(validation_loader.dataset)
 
             # logging and model saving
-            d_real_loss.append(discriminator_real_loss)
-            d_fake_loss.append(discriminator_fake_loss)
-            g_loss.append(generator_loss)
-            d_real_acc.append(discriminator_real_acc)
-            d_fake_acc.append(discriminator_fake_acc)
+            d_train_acc.append(discriminator_acc)
+            d_train_loss.append(discriminator_train_loss)
+            g_train_loss.append(generator_train_loss)
+
+            d_val_acc.append(discriminator_val_acc)
+            d_val_loss.append(discriminator_val_loss)
+            g_val_loss.append(generator_val_loss)
 
             print("Epoch {}".format(epoch + 1))
-            print("Discriminator Real Train Loss: {:.4f}".format(discriminator_real_loss))
-            print("Discriminator Fake Train Loss: {:.4f}".format(discriminator_fake_loss))
+            print("Discriminator Train Loss: {:.4f}".format(discriminator_train_loss))
+            print("Discriminator Validation Loss: {:.4f}".format(discriminator_val_loss))
+            print("Generator Train Loss: {:.4f}".format(generator_train_loss))
+            print("Generator Validation Loss: {:.4f}".format(generator_val_loss))
             print("\n")
-            print("Generator Train Loss: {:.4f}".format(generator_loss))
-            print("\n")
-            print("Discriminator Real Train Accuracy: {:.2f}%".format(discriminator_real_acc))
-            print("Discriminator Fake Train Accuracy: {:.2f}%".format(discriminator_fake_acc))
+            print("Discriminator Train Accuracy: {:.2f}%".format(discriminator_acc))
+            print("Discriminator Validation Accuracy: {:.2f}%".format(discriminator_val_acc))
             print("\n")
 
-            torch.save(self._discriminator.state_dict(), "models/discriminator_{}.pt".format(epoch))    
-            torch.save(self._generator.state_dict(), "models/generator_{}.pt".format(epoch))
+            if discriminator_val_loss < best_descriminator_loss:
+                best_descriminator_loss = discriminator_val_loss
+                torch.save(self._discriminator.state_dict(), "models/discriminator_{}.pt".format(epoch))    
+            
+            if generator_val_loss < best_generator_loss:
+                best_generator_loss = generator_val_loss
+                torch.save(self._generator.state_dict(), "models/generator_{}.pt".format(epoch))
+            
             print("-----------------------------------------------------\n")
 
             # Plot losses
             plt.figure(figsize=(10, 5))
-            plt.plot(d_real_loss, label='Discriminator Real Loss')
-            plt.plot(d_fake_loss, label='Discriminator Fake Loss')
-            plt.plot(g_loss, label='Generator Loss')
-            plt.xlabel('Epoch')
-            plt.ylabel('Loss')
-            plt.title('Training Loss')
+            plt.plot(d_train_loss, label="Discriminator Train Loss")
+            plt.plot(g_train_loss, label="Generator Train Loss")
+            plt.plot(d_val_loss, label="Discriminator Validation Loss")
+            plt.plot(g_val_loss, label="Generator Validation Loss")
+            plt.xlabel("Epoch")
+            plt.ylabel("Loss")
+            plt.title("Training and Validation Loss")
             plt.legend()
-            plt.savefig('loss_plot.png')
+            plt.savefig("loss_plot.png")
             plt.close()
 
             # Plot accuracies
             plt.figure(figsize=(10, 5))
-            plt.plot(d_real_acc, label='Discriminator Real Accuracy')
-            plt.plot(d_fake_acc, label='Discriminator Fake Accuracy')
-            plt.xlabel('Epoch')
-            plt.ylabel('Accuracy (%)')
-            plt.title('Training Accuracy')
+            plt.plot(d_train_acc, label="Discriminator Train Accuracy")
+            plt.plot(d_val_acc, label="Discriminator Validation Accuracy")
+            plt.xlabel("Epoch")
+            plt.ylabel("Accuracy (%)")
+            plt.title("Training and Validation Accuracy")
             plt.legend()
-            plt.savefig('accuracy_plot.png')
+            plt.savefig("accuracy_plot.png")
             plt.close()
-
-# with torch.no_grad():
-#     for real_data, real_label in validation_loader:
-#         real_data = real_data.to(device)
-#         real_label = real_label.to(device).float().view(-1, 1)
-        
-#         # generate fake data for discriminator validation
-#         fake_tensor = torch.randn(real_data.size(0), real_data.size(1)).to(device)
-#         fake_data = self._generator(fake_tensor)
-#         fake_label = torch.zeros(real_data.size(0), 1).to(device)
-    
-#         # discriminator validation
-#         d_outputs_real = self._discriminator(real_data)
-#         loss_d_real = criterion(d_outputs_real, real_label)
-
-#         d_outputs_fake = self._discriminator(fake_data)
-#         loss_d_fake = criterion(d_outputs_fake, fake_label)
-        
-#         # generator validation
-#         noise_tensor = torch.randn(real_data.size(0), real_data.size(1)).to(device)
-
-#         generated_data = self._generator(noise_tensor)
-#         d_outputs_generated = self._discriminator(generated_data)
-#         loss_g = criterion(d_outputs_generated, real_label)
-
-#         # logging
-#         discriminator_real_val_loss += loss_d_real.item()
-#         discriminator_fake_val_loss += loss_d_fake.item()
-#         generator_val_loss += loss_g.item()
-
-#         discriminator_real_val_correct += (d_outputs_real > 0.5).float().eq(real_label).sum().item()
-#         discriminator_fake_val_correct += (d_outputs_fake > 0.5).float().eq(fake_label).sum().item()
-
-# discriminator_real_val_acc = 100. * discriminator_real_val_correct / len(validation_loader.dataset)
-# discriminator_fake_val_acc = 100. * discriminator_fake_val_correct / len(validation_loader.dataset)
-# discriminator_real_val_loss /= len(validation_loader.dataset)
-# discriminator_fake_val_loss /= len(validation_loader.dataset)
-# generator_val_loss /= len(validation_loader.dataset)

@@ -20,4 +20,4 @@ train_module = Training(
     output_dim=1
 )
 if __name__ == '__main__':
-    train_module.run(epochs=200, training_loader=train_loader)
+    train_module.run(epochs=50, training_loader=train_loader, validation_loader=val_loader)
