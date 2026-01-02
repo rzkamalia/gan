@@ -103,31 +103,31 @@ class Training(torch.nn.Module):
             self._generator.eval()
 
             with torch.no_grad():
-                for real_data, real_label in validation_loader:
-                    real_data = real_data.to(device)
-                    real_label = real_label.to(device).float().view(-1, 1)
+                for val_real_data, val_real_label in validation_loader:
+                    val_real_data = val_real_data.to(device)
+                    val_real_label = val_real_label.to(device).float().view(-1, 1)
 
                     # generate fake data for discriminator validation
-                    fake_tensor = torch.randn(real_data.size(0), real_data.size(1)).to(device)
-                    fake_data = self._generator(fake_tensor)
-                    fake_label = torch.zeros(real_data.size(0), 1).to(device)
+                    val_fake_tensor = torch.randn(val_real_data.size(0), val_real_data.size(1)).to(device)
+                    val_fake_data = self._generator(val_fake_tensor)
+                    val_fake_label = torch.zeros(val_real_data.size(0), 1).to(device)
 
-                    combined_data = torch.cat((real_data, fake_data), 0)
-                    combined_labels = torch.cat((real_label, fake_label), 0)
+                    val_combined_data = torch.cat((val_real_data, val_fake_data), 0)
+                    val_combined_labels = torch.cat((val_real_label, val_fake_label), 0)
 
-                    d_outputs = self._discriminator(combined_data)
-                    val_loss_d = criterion(d_outputs, combined_labels)
+                    val_d_outputs = self._discriminator(val_combined_data)
+                    val_loss_d = criterion(val_d_outputs, val_combined_labels)
                     
                     # generate noise for generator validation
-                    noise_tensor = torch.randn(real_data.size(0), real_data.size(1)).to(device)
+                    val_noise_tensor = torch.randn(val_real_data.size(0), val_real_data.size(1)).to(device)
                     
                     # generator validation
-                    generated_data = self._generator(noise_tensor)
-                    d_outputs_generated = self._discriminator(generated_data)
-                    val_loss_g = criterion(d_outputs_generated, real_label)
+                    generated_data = self._generator(val_noise_tensor)
+                    val_d_outputs_generated = self._discriminator(generated_data)
+                    val_loss_g = criterion(val_d_outputs_generated, val_real_label)
                     
                     # logging
-                    discriminator_val_correct += ((d_outputs >= 0.5).float() == combined_labels).sum().item()
+                    discriminator_val_correct += ((val_d_outputs >= 0.5).float() == val_combined_labels).sum().item()
                     discriminator_val_loss += val_loss_d.item()
                     generator_val_loss += val_loss_g.item()
 
@@ -152,12 +152,11 @@ class Training(torch.nn.Module):
             print("\n")
             print("Discriminator Train Accuracy: {:.2f}%".format(discriminator_acc))
             print("Discriminator Validation Accuracy: {:.2f}%".format(discriminator_val_acc))
-            print("\n")
 
             if discriminator_val_loss < best_descriminator_loss:
                 best_descriminator_loss = discriminator_val_loss
                 torch.save(self._discriminator.state_dict(), "models/discriminator_{}.pt".format(epoch))    
-                print("Discriminator model saved at epoch {}".format(epoch))
+                print("\nDiscriminator model saved at epoch {}".format(epoch))
             
             if generator_val_loss < best_generator_loss:
                 best_generator_loss = generator_val_loss
@@ -176,7 +175,7 @@ class Training(torch.nn.Module):
             plt.ylabel("Loss")
             plt.title("Training and Validation Loss")
             plt.legend()
-            plt.savefig("loss_plot.png")
+            plt.savefig("assets/loss_plot.png")
             plt.close()
 
             # Plot accuracies
@@ -187,5 +186,5 @@ class Training(torch.nn.Module):
             plt.ylabel("Accuracy (%)")
             plt.title("Training and Validation Accuracy")
             plt.legend()
-            plt.savefig("accuracy_plot.png")
+            plt.savefig("assets/accuracy_plot.png")
             plt.close()

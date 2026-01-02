@@ -11,6 +11,5 @@ wheels/
 
 *.csv
 *.json
-*.png
 *.pkl
 *.pt
