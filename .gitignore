@@ -9,8 +9,8 @@ wheels/
 # Virtual environments
 .venv
 
-data/
-models/
+*.csv
 *.json
 *.png
 *.pkl
+*.pt

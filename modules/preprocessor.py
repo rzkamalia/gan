@@ -1,10 +1,8 @@
-import numpy as np
 import json
 import pandas as pd
-import pickle
 import torch
 
-from sklearn.preprocessing import LabelEncoder, StandardScaler
+from sklearn.preprocessing import LabelEncoder
 from torch.utils.data import TensorDataset, random_split, DataLoader
 
 
@@ -30,7 +28,7 @@ class PreProcessor:
         return data
     
     def _standardize(self, data: pd.DataFrame) -> pd.DataFrame:
-        """Standardize data using LabelEncoder and StandardScaler.
+        """Standardize data using LabelEncoder.
 
         Args:
             data (pd.DataFrame): Input data frame.
@@ -47,13 +45,6 @@ class PreProcessor:
         encoders_dict = {col: le.classes_.tolist() for col, le in label_encoders.items()}
         with open('label_encoders.json', 'w') as f:
             json.dump(encoders_dict, f)
-
-        scaler = StandardScaler()
-        with open('scaler.pkl', 'wb') as f:
-            pickle.dump(scaler, f)
-
-        columns_to_scale = [col for col in data.columns if col != "income"]
-        data[columns_to_scale] = scaler.fit_transform(data[columns_to_scale])
     
         return data
 
@@ -75,7 +66,7 @@ class PreProcessor:
 
         dataset = TensorDataset(X_tensor, y_tensor)
 
-        train_size = int(0.8 * len(dataset))
+        train_size = int(0.7 * len(dataset))
         val_size = len(dataset) - train_size
         train_dataset, val_dataset = random_split(dataset, [train_size, val_size])
 

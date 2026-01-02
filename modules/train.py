@@ -38,6 +38,9 @@ class Training(torch.nn.Module):
         d_val_loss = []
         g_val_loss = []
 
+        best_descriminator_loss = float('inf')
+        best_generator_loss = float('inf')
+
         for epoch in range(epochs):
             # training
             discriminator_train_correct = 0
@@ -92,8 +95,6 @@ class Training(torch.nn.Module):
             generator_train_loss /= len(training_loader.dataset)
 
             # validation
-            best_descriminator_loss = 0.0
-            best_generator_loss = 0.0
             discriminator_val_correct = 0
             discriminator_val_loss = 0.0
             generator_val_loss = 0.0
@@ -156,10 +157,12 @@ class Training(torch.nn.Module):
             if discriminator_val_loss < best_descriminator_loss:
                 best_descriminator_loss = discriminator_val_loss
                 torch.save(self._discriminator.state_dict(), "models/discriminator_{}.pt".format(epoch))    
+                print("Discriminator model saved at epoch {}".format(epoch))
             
             if generator_val_loss < best_generator_loss:
                 best_generator_loss = generator_val_loss
                 torch.save(self._generator.state_dict(), "models/generator_{}.pt".format(epoch))
+                print("Generator model saved at epoch {}".format(epoch))
             
             print("-----------------------------------------------------\n")
 
