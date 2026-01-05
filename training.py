@@ -16,7 +16,7 @@ preprocessor = PreProcessor(
 train_loader, val_loader = preprocessor.pre_processing()
 
 train_module = Training(
-    input_dim=train_loader.dataset[0][0].shape[0],
+    input_dim=train_loader.dataset[0].shape[0],
     output_dim=1
 )
 if __name__ == '__main__':

@@ -7,10 +7,12 @@ class Discriminator(torch.nn.Module):
     def __init__(self, input_dim: int, output_dim: int):
         super(Discriminator, self).__init__()
         
-        self._layer_1 = torch.nn.Linear(input_dim, 100)
-        self._layer_2 = torch.nn.Linear(100, output_dim)
-        self._activation = torch.nn.Sigmoid()
-            
+        self._layer_1 = torch.nn.Linear(input_dim, 256)
+        self._layer_2 = torch.nn.Linear(256, 128)
+        self._layer_3 = torch.nn.Linear(128, output_dim)
+
+        self._activation_1 = torch.nn.LeakyReLU()
+
     def forward(self, input: torch.Tensor) -> torch.Tensor:
         """Forward pass.
         
@@ -20,7 +22,7 @@ class Discriminator(torch.nn.Module):
         Returns:
             torch.Tensor: Generated output of shape (batch_size, output_dim).
         """
-        output = self._layer_1(input)
-        output = self._layer_2(output)
-        output = self._activation(output)
+        output = self._activation_1(self._layer_1(input))
+        output = self._activation_1(self._layer_2(output))
+        output = self._layer_3(output)
         return output

@@ -7,9 +7,12 @@ class Generator(torch.nn.Module):
     def __init__(self, dim: int):
         super(Generator, self).__init__()
         
-        self._layer_1 = torch.nn.Linear(dim, 100)
-        self._layer_2 = torch.nn.Linear(100, dim)
-        self._activation = torch.nn.Sigmoid()
+        self._layer_1 = torch.nn.Linear(dim, 256)
+        self._layer_2 = torch.nn.Linear(256, 128)
+        self._layer_3 = torch.nn.Linear(128, dim)
+        
+        self._activation_1 = torch.nn.LeakyReLU()
+        self._activation_2 = torch.nn.Tanh()
             
     def forward(self, input: torch.Tensor) -> torch.Tensor:
         """Forward pass.
@@ -20,6 +23,7 @@ class Generator(torch.nn.Module):
         Returns:
             torch.Tensor: Generated output of shape (batch_size, dim).
         """
-        output = self._layer_1(input)
-        output = self._activation(self._layer_2(output))
+        output = self._activation_1(self._layer_1(input))
+        output = self._activation_1(self._layer_2(output))
+        output = self._activation_2(self._layer_3(output))
         return output   # batch_size x dim

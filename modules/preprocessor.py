@@ -1,9 +1,10 @@
 import json
 import pandas as pd
+import pickle
 import torch
 
-from sklearn.preprocessing import LabelEncoder
-from torch.utils.data import TensorDataset, random_split, DataLoader
+from sklearn.preprocessing import MinMaxScaler, LabelEncoder
+from torch.utils.data import random_split, DataLoader
 
 
 class PreProcessor:
@@ -28,7 +29,7 @@ class PreProcessor:
         return data
     
     def _standardize(self, data: pd.DataFrame) -> pd.DataFrame:
-        """Standardize data using LabelEncoder.
+        """Standardize data using LabelEncoder and MinMaxScaler.
 
         Args:
             data (pd.DataFrame): Input data frame.
@@ -45,6 +46,12 @@ class PreProcessor:
         encoders_dict = {col: le.classes_.tolist() for col, le in label_encoders.items()}
         with open('label_encoders.json', 'w') as f:
             json.dump(encoders_dict, f)
+
+        scaler = MinMaxScaler(feature_range=(-1, 1))
+        with open('scaler.pkl', 'wb') as f:
+            pickle.dump(scaler, f)
+
+        data = scaler.fit_transform(data)
     
         return data
 
@@ -58,17 +65,11 @@ class PreProcessor:
 
         normalized_data = self._standardize(filtered_data)
 
-        X = normalized_data.values[:, :-1]
-        y = normalized_data.values[:, -1]
+        X_tensor = torch.FloatTensor(normalized_data)
 
-        X_tensor = torch.FloatTensor(X)
-        y_tensor = torch.FloatTensor(y)
-
-        dataset = TensorDataset(X_tensor, y_tensor)
-
-        train_size = int(0.7 * len(dataset))
-        val_size = len(dataset) - train_size
-        train_dataset, val_dataset = random_split(dataset, [train_size, val_size])
+        train_size = int(0.7 * len(X_tensor))
+        val_size = len(X_tensor) - train_size
+        train_dataset, val_dataset = random_split(X_tensor, [train_size, val_size])
 
         train_loader = DataLoader(train_dataset, batch_size=32, shuffle=True)
         val_loader = DataLoader(val_dataset, batch_size=32, shuffle=False)
